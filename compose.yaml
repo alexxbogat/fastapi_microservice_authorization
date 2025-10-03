@@ -1,0 +1,96 @@
+services:
+  auth_app:
+    build:
+      context: ./auth_app
+      dockerfile: Dockerfile
+    container_name: auth_app
+    ports:
+      - '8001:8000'
+    depends_on:
+      - db_auth
+      - redis_auth
+    stdin_open: true
+    tty: true
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: ${AUTH_DATABASE_URL}
+      REDIS_URL: 'redis://redis_auth:6379'
+    volumes:
+      - ./auth_app:/app/auth_app
+
+  db_auth:
+    image: postgres:latest
+    restart: always
+    env_file:
+      - .env
+    environment:
+      POSTGRES_DB: ${AUTH_DB_NAME}
+      POSTGRES_USER: ${AUTH_DB_USER}
+      POSTGRES_PASSWORD: ${AUTH_DB_PASS}
+    ports:
+      - '5434:5432'
+    volumes:
+      - db_auth:/var/lib/postgresql/data
+
+  redis_auth:
+    image: redis:7
+    container_name: redis_auth
+    ports:
+      - '6381:6379'
+
+  main_app:
+    build:
+      context: ./main_app
+      dockerfile: Dockerfile
+    container_name: main_app
+    ports:
+      - '8002:8002'
+    depends_on:
+      - db_main
+      - redis_main
+    stdin_open: true
+    tty: true
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: ${MAIN_DATABASE_URL}
+      REDIS_URL: 'redis://redis_main:6379'
+    volumes:
+      - ./main_app:/app/main_app
+
+  db_main:
+    image: postgres:latest
+    restart: always
+    env_file:
+      - .env
+    environment:
+      POSTGRES_DB: ${MAIN_DB_NAME}
+      POSTGRES_USER: ${MAIN_DB_USER}
+      POSTGRES_PASSWORD: ${MAIN_DB_PASS}
+    ports:
+      - '5433:5432'
+    volumes:
+      - db_data:/var/lib/postgresql/data
+
+  redis_main:
+    image: redis:7
+    container_name: redis_main
+    ports:
+      - '6380:6379'
+
+  celery_worker:
+    build: ./main_app
+    container_name: celery_fast
+    command: celery -A app.celery worker --loglevel=info
+    env_file:
+      - .env
+    volumes:
+      - ./main_app:/app/main_app
+    depends_on:
+      - redis_main
+      - db_main
+
+volumes:
+  db_data:
+  db_auth:
